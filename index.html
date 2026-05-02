@@ -1,0 +1,327 @@
+<!DOCTYPE html>
+<html lang="ko">
+<head>
+  <meta charset="UTF-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1.0">
+  <title>비인류세 통행세 시스템</title>
+  <link rel="stylesheet" href="forced-translation.css">
+</head>
+<body>
+  <main class="container">
+    <header class="hero">
+      <p class="eyebrow">Installation Prototype</p>
+      <h1>비인류세 통행세 시스템</h1>
+      <p class="subtitle">
+        당신의 일상은 가볍지만, 번역된 세계는 결코 가볍지 않습니다.
+      </p>
+    </header>
+
+    <section class="panel input-panel" id="inputSection">
+      <h2>당신의 일상을 입력하세요</h2>
+      <div class="input-square-frame" aria-label="일상 입력 영역">
+        <p id="stepLabel" class="step-label">진행 단계: 1 / 3</p>
+        <div id="cardStage" class="card-stage-inner"></div>
+      </div>
+    </section>
+
+    <section class="panel hidden" id="receiptSection">
+      <h2>채무서</h2>
+
+      <article class="receipt" id="receipt">
+        <h3>영수증 출력 대기 중...</h3>
+      </article>
+    </section>
+  </main>
+
+  <script>
+    const inputSection = document.getElementById("inputSection");
+    const receiptSection = document.getElementById("receiptSection");
+    const cardStage = document.getElementById("cardStage");
+    const stepLabel = document.getElementById("stepLabel");
+    const receipt = document.getElementById("receipt");
+
+    const cardConfigs = [
+      {
+        id: "phoneCycle",
+        title: "스마트폰 교체 주기",
+        hint: "숫자만 입력하세요. (예: 2)",
+        renderInput: () => `
+          <label class="field">
+            <span>교체 주기 (년)</span>
+            <input id="cardInput" type="text" inputmode="decimal" autocomplete="off" spellcheck="false" placeholder="예: 2" required>
+          </label>
+        `,
+        parseValue: (raw) => parsePhoneYears(raw),
+        translation: (value) => {
+          const minedCrust = (5 / value.years).toFixed(2);
+          const cobalt = (30 / value.years).toFixed(0);
+          return `스마트폰 교체 주기 ${value.display}년 → [프로토콜 승인] 개체명 : 아프리카 대륙의 지각(코드 CBT-027) / 기원 : 기원전 30억년 / 상태 : ${minedCrust}톤 채굴 및 20분 내 ${cobalt}g 영구 손실 예정.`;
+        }
+      },
+      {
+        id: "youtubeHours",
+        title: "유튜브 시청 시간",
+        hint: "하루 평균 시청 시간을 숫자로 입력하세요.",
+        renderInput: () => `
+          <label class="field">
+            <span>시청 시간 (시간/일)</span>
+            <input id="cardInput" type="text" inputmode="decimal" autocomplete="off" spellcheck="false" placeholder="예: 2" required>
+          </label>
+        `,
+        parseValue: (raw) => parseYoutubeHours(raw),
+        translation: (value) => {
+          const streamEnergy = (value.hours * 1.7).toFixed(1);
+          return `유튜브 시청 ${value.display}시간/일 → [프로토콜 승인] 개체명 : 태양광 압축태(코드 OIL-300) / 기원 : 석탄기 / 상태 : ${oilBurned}ml 영구 손실 예정.`;
+        }
+      },
+      {
+        id: "deliveryCount",
+        title: "배달 음식 주문 횟수 + 일회용품",
+        hint: "주간 횟수를 입력하고, 일회용품 사용 시 옆 체크박스를 선택하세요.",
+        renderInput: () => `
+          <label class="field">
+            <span>주간 배달 횟수</span>
+            <input id="cardInput" type="text" inputmode="numeric" autocomplete="off" spellcheck="false" placeholder="예: 3" required>
+          </label>
+          <label class="field field--checkbox-row">
+            <span>일회용품 사용</span>
+            <input id="cardDisposable" type="checkbox" value="1" aria-label="일회용품 사용">
+          </label>
+        `,
+        parseValue: (raw, useDisposable) => parseDelivery(raw, useDisposable),
+        translation: (value) => {
+          const disposableOil = 300;
+          const oilBurned = value.deliveryCount * 100 + (value.useDisposable ? disposableOil : 0);
+          const disposableOilAddition = disposableOil / 2;
+          const disposalText = value.useDisposable
+            ? `[프로토콜 승인] 개체명 : 태양광 압축태(코드 OIL-300) / 기원 : 석탄기 / 상태 : ${disposableOilAddition}ml 추가 손실 예정.`
+            : "일회용 폐기물 추가 증가 항목은 보류됨.";
+          return `배달 음식 주 ${value.deliveryCount}회 → [프로토콜 승인] 개체명 : 태양광 압축태(코드 OIL-300) / 기원 : 석탄기 / 상태 : ${oilBurned}ml 영구 손실 예정. ${disposalText}`;
+        }
+      }
+    ];
+
+    const answers = {
+      phoneCycle: null,
+      youtubeHours: null,
+      deliveryCount: null,
+      useDisposable: false
+    };
+    const translationResults = [];
+
+    let currentStep = 0;
+    let pendingAdvance = false;
+    const CARD_TRANSITION_MS = 600;
+
+    function parsePhoneYears(raw) {
+      const cleaned = String(raw).trim().replace(",", ".");
+      const years = parseFloat(cleaned);
+      if (!Number.isFinite(years) || years <= 0) {
+        throw new Error("교체 주기는 0보다 큰 숫자로 입력하세요.");
+      }
+      const cycle = Math.min(4, Math.max(1, Math.round(years)));
+      return { years, cycle, display: cleaned };
+    }
+
+    function parseYoutubeHours(raw) {
+      const cleaned = String(raw).trim().replace(",", ".");
+      const hours = parseFloat(cleaned);
+      if (!Number.isFinite(hours) || hours < 0 || hours > 24) {
+        throw new Error("시청 시간은 0 이상 24 이하 숫자로 입력하세요.");
+      }
+      return { hours, display: cleaned };
+    }
+
+    function parseDelivery(countRaw, useDisposable) {
+      const cleaned = String(countRaw).trim();
+      const deliveryCount = parseInt(cleaned, 10);
+      if (!Number.isFinite(deliveryCount) || deliveryCount < 0 || deliveryCount > 21) {
+        throw new Error("주간 배달 횟수는 0~21 사이 정수로 입력하세요.");
+      }
+      return {
+        deliveryCount,
+        useDisposable: Boolean(useDisposable)
+      };
+    }
+
+    function calcDebt(data) {
+      const phoneDebt = data.phoneCycle === 1 ? 140 : data.phoneCycle === 2 ? 90 : data.phoneCycle === 3 ? 55 : 30;
+      const streamDebt = data.youtubeHours * 8;
+      const deliveryDebt = data.deliveryCount * 14;
+      const disposableDebt = data.useDisposable ? 40 : 0;
+      return phoneDebt + streamDebt + deliveryDebt + disposableDebt;
+    }
+
+    function formatNumber(value) {
+      return new Intl.NumberFormat("ko-KR", { maximumFractionDigits: 1 }).format(value);
+    }
+
+    function renderStepCard() {
+      if (currentStep >= cardConfigs.length) {
+        stepLabel.textContent = "진행 단계: 입력 완료";
+        cardStage.innerHTML = `
+          <article class="step-card done card-enter">
+            <h3>강제 번역 종료</h3>
+            <p>모든 일상 데이터 입력이 완료되었습니다. 영수증 화면으로 이동합니다...</p>
+          </article>
+        `;
+        requestAnimationFrame(() => {
+          const doneCard = cardStage.querySelector(".step-card");
+          if (doneCard) doneCard.classList.add("is-visible");
+        });
+        setTimeout(finalizeReceipt, 900);
+        return;
+      }
+
+      const config = cardConfigs[currentStep];
+      stepLabel.textContent = `진행 단계: ${currentStep + 1} / ${cardConfigs.length}`;
+      cardStage.innerHTML = `
+        <article class="step-card card-enter">
+          <h3>${config.title}</h3>
+          <p class="muted">${config.hint}</p>
+          <form id="stepForm" class="step-form">
+            ${config.renderInput()}
+            <button type="submit" class="btn primary">입력</button>
+          </form>
+        </article>
+      `;
+      requestAnimationFrame(() => {
+        const activeCard = cardStage.querySelector(".step-card");
+        if (activeCard) activeCard.classList.add("is-visible");
+      });
+      const stepForm = document.getElementById("stepForm");
+      stepForm.addEventListener("submit", submitCurrentCard);
+      const firstInput = document.getElementById("cardInput");
+      if (firstInput) firstInput.focus();
+    }
+
+    function splitToDisplayLines(text) {
+      const normalized = text.replace(/\s+/g, " ").trim();
+      const parts = normalized.split(/(?<=[.!?])\s+/).filter(Boolean);
+      return parts.length ? parts : [normalized];
+    }
+
+    function typeLine(target, text, speed = 22) {
+      return new Promise((resolve) => {
+        const lineEl = document.createElement("p");
+        lineEl.className = "typed-line";
+        lineEl.textContent = "";
+        target.appendChild(lineEl);
+        let charIndex = 0;
+
+        const timer = setInterval(() => {
+          lineEl.textContent += text[charIndex];
+          charIndex += 1;
+          if (charIndex >= text.length) {
+            clearInterval(timer);
+            resolve();
+          }
+        }, speed);
+      });
+    }
+
+    async function playPopupTypewriter(lines) {
+      const typedContainer = document.getElementById("typedLines");
+      const closeBtn = document.getElementById("closePopupBtn");
+      typedContainer.innerHTML = "";
+      closeBtn.disabled = true;
+
+      for (const line of lines) {
+        await typeLine(typedContainer, line);
+        await new Promise((resolve) => setTimeout(resolve, 220));
+      }
+
+      closeBtn.disabled = false;
+      closeBtn.classList.add("ready");
+    }
+
+    function submitCurrentCard(event) {
+      event.preventDefault();
+      const config = cardConfigs[currentStep];
+      const rawInput = document.getElementById("cardInput").value;
+      const disposableInput = document.getElementById("cardDisposable");
+      const disposableChecked = disposableInput ? disposableInput.checked : false;
+
+      let parsedValue;
+      try {
+        parsedValue =
+          config.id === "deliveryCount"
+            ? config.parseValue(rawInput, disposableChecked)
+            : config.parseValue(rawInput);
+      } catch (err) {
+        alert(err.message || "입력값을 확인하세요.");
+        return;
+      }
+
+      if (config.id === "phoneCycle") {
+        answers.phoneCycle = parsedValue.cycle;
+      } else if (config.id === "youtubeHours") {
+        answers.youtubeHours = parsedValue.hours;
+      } else if (config.id === "deliveryCount") {
+        answers.deliveryCount = parsedValue.deliveryCount;
+        answers.useDisposable = parsedValue.useDisposable;
+      }
+
+      const translationText = config.translation(parsedValue);
+      translationResults.push(translationText);
+      pendingAdvance = true;
+
+      cardStage.insertAdjacentHTML(
+        "beforeend",
+        `
+        <aside class="translation-popup" id="translationPopup" role="dialog" aria-modal="true">
+          <button id="closePopupBtn" class="close-btn" type="button" aria-label="닫기">X</button>
+          <h4>강제 번역 결과</h4>
+          <div id="typedLines"></div>
+        </aside>
+        `
+      );
+      document.getElementById("closePopupBtn").addEventListener("click", closePopupAndNext);
+      playPopupTypewriter(splitToDisplayLines(translationText));
+    }
+
+    function closePopupAndNext() {
+      if (!pendingAdvance) return;
+      const closeBtn = document.getElementById("closePopupBtn");
+      if (closeBtn && closeBtn.disabled) return;
+
+      const popup = document.getElementById("translationPopup");
+      if (popup) popup.remove();
+
+      const activeCard = cardStage.querySelector(".step-card");
+      if (activeCard) activeCard.classList.add("card-exit");
+
+      pendingAdvance = false;
+      currentStep += 1;
+      setTimeout(renderStepCard, CARD_TRANSITION_MS);
+    }
+
+    function finalizeReceipt() {
+      const cosmicDebt = calcDebt(answers);
+      const temperatureTax = cosmicDebt / 1000;
+      const translationLines = translationResults.map((line) => `<li>${line}</li>`).join("");
+      const issuedAt = new Date().toLocaleString("ko-KR");
+
+      inputSection.classList.add("hidden");
+      receiptSection.classList.remove("hidden");
+      receiptSection.scrollIntoView({ behavior: "smooth", block: "start" });
+
+      receipt.innerHTML = `
+        <h3>비인류세 영수증</h3>
+        <p><strong>발급 시각:</strong> ${issuedAt}</p>
+        <p><strong>식민화 자원 총량:</strong> ${formatNumber(cosmicDebt)} UCV (Universal Colonial Value)</p>
+        <p><strong>판결:</strong> 당신은 일상 편의를 위해 비인간 존재의 시간을 선점했습니다.</p>
+        <p><strong>기록된 선고 항목:</strong></p>
+        <ul class="receipt-list">${translationLines}</ul>
+        <hr class="receipt-divider">
+        <p class="tax-line"><strong>납부해야할 세금:</strong> 섭씨 ${formatNumber(temperatureTax)}도</p>
+        <p class="stamp">미납</p>
+      `;
+      receipt.classList.add("printing");
+      setTimeout(() => receipt.classList.remove("printing"), 1200);
+    }
+
+    renderStepCard();
+  </script>
+</body>
+</html>
