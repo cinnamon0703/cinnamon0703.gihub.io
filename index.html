@@ -70,7 +70,8 @@
         `,
         parseValue: (raw) => parseYoutubeHours(raw),
         translation: (value) => {
-          const streamEnergy = (value.hours * 1.7).toFixed(1);
+          const disposableOil = 300;
+          const oilBurned = value.hours * 100 + (value.useDisposable ? disposableOil : 0);
           return `유튜브 시청 ${value.display}시간/일 → [프로토콜 승인] 개체명 : 태양광 압축태(코드 OIL-300) / 기원 : 석탄기 / 상태 : ${oilBurned}ml 영구 손실 예정.`;
         }
       },
